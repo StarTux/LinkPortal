@@ -1,39 +1,12 @@
-main: com.winthier.linkportal.LinkPortalPlugin
+main: com.cavetale.linkportal.LinkPortalPlugin
 name: LinkPortal
 
 version: 0.1
-api-version: '1.21'
+api-version: '26.3'
 
-description: Link parallel worlds via nether portals
+description: Rings of colored portals across servers
 author: StarTux
-website: http://cavetale.com
+website: https://cavetale.com
 
-depend: [Core]
-softdepend: []
-
-commands:
-
-  LinkPortal:
-    description: Admin interface
-    usage: |-
-      /linkportal list - List your link portals
-      /linkportal reload - Reload (admins)
-      /linkportal server - Make server portal (admins)
-    permission: linkportal.linkportal
-
-permissions:
-  linkportal.linkportal:
-    description: Use the "/linkportal" command
-    default: op
-  linkportal.create:
-    description: Create a LinkPortal portal
-    default: op
-  linkportal.portal:
-    description: Create a custom Nether portal
-    default: op
-  linkportal.admin:
-    description: Do admin stuff
-    default: op
-  linkportal.use:
-    description: Use a link portal.
-    default: op
+depend: [Core, SQL, Mytems, WorldMarker]
+softdepend: [Connect, Worlds]

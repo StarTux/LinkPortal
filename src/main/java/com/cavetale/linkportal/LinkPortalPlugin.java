@@ -1,0 +1,33 @@
+package com.cavetale.linkportal;
+
+import com.cavetale.mytems.Mytems;
+import com.cavetale.mytems.MytemsPlugin;
+import com.winthier.sql.SQLDatabase;
+import lombok.Getter;
+import org.bukkit.plugin.java.JavaPlugin;
+
+@Getter
+public final class LinkPortalPlugin extends JavaPlugin {
+    private final SQLDatabase database = new SQLDatabase(this);
+    private final PortalRings rings = new PortalRings(database);
+    private final PortalTravel travel = new PortalTravel(this, rings);
+    private PortalBlock portalBlock;
+
+    @Override
+    public void onEnable() {
+        database.registerTable(SQLPortal.class);
+        if (!database.createAllTables()) {
+            throw new IllegalStateException("Database setup failed");
+        }
+        portalBlock = new PortalBlock(this, rings);
+        MytemsPlugin.registerMytem(this, new PlaceableLinkPortal(Mytems.LINK_PORTAL, this));
+        getServer().getPluginManager().registerEvents(new PortalListener(portalBlock, travel), this);
+        getServer().getPluginManager().registerEvents(travel, this);
+    }
+
+    @Override
+    public void onDisable() {
+        database.waitForAsyncTask();
+        database.close();
+    }
+}
