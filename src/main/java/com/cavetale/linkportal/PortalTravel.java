@@ -4,7 +4,6 @@ import com.cavetale.core.command.RemotePlayer;
 import com.cavetale.core.connect.Connect;
 import com.cavetale.core.connect.NetworkServer;
 import com.cavetale.core.event.connect.ConnectMessageEvent;
-import com.cavetale.mytems.block.BlockPlacements;
 import com.cavetale.mytems.block.PlacedBlock;
 import com.cavetale.mytems.item.linkportal.LinkPortalColor;
 import java.time.Duration;
@@ -27,7 +26,6 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
-import static com.cavetale.mytems.block.BlockRegistry.blockRegistry;
 import static net.kyori.adventure.text.Component.text;
 import static net.kyori.adventure.text.format.NamedTextColor.*;
 
@@ -134,8 +132,9 @@ public final class PortalTravel implements Listener {
     private void arrive(final PortalMessage message, final Block block, final Chunk chunk) {
         final PlacedBlock root = chunk != null ? plugin.getPortalBlock().rootAt(block) : null;
         if (root == null || !root.block().equals(block)) {
-            final BlockPlacements placements = blockRegistry().getPlacements();
-            if (chunk != null && placements.findAt(block) == null && placements.isMarked(block)) {
+            // Mytems adopts our blocks one tick after this plugin starts.
+            final PlacedBlock placement = PlacedBlock.at(block);
+            if (placement != null && !placement.type().isHandled()) {
                 skip(message, "Block not loaded");
                 return;
             }
@@ -200,7 +199,7 @@ public final class PortalTravel implements Listener {
     }
 
     /** Things may have changed around a portal since it was placed. */
-    static boolean isSafe(final Block bottom) {
+    private static boolean isSafe(final Block bottom) {
         if (!bottom.isPassable() || !bottom.getRelative(BlockFace.UP).isPassable()) return false;
         for (int i = 1; i <= MAX_DROP + 1; i += 1) {
             final Block block = bottom.getRelative(0, -i, 0);

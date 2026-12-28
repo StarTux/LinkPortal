@@ -45,7 +45,7 @@ import static net.kyori.adventure.text.format.NamedTextColor.*;
  * can be restored from it.
  */
 public final class PortalBlock implements BlockBehavior.Rendered {
-    public static final String ID = "link_portal";
+    private static final String ID = "link_portal";
     private static final NamespacedKey OWNER = NamespacedKey.fromString("linkportal:owner");
     private static final NamespacedKey COLOR = NamespacedKey.fromString("linkportal:color");
     /** The face of the wall. Portals on the floor lack it. */
