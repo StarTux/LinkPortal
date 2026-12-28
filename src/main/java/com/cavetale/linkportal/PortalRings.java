@@ -4,6 +4,7 @@ import com.cavetale.core.connect.NetworkServer;
 import com.cavetale.mytems.item.linkportal.LinkPortalColor;
 import com.winthier.sql.SQLDatabase;
 import com.winthier.sql.SQLTable;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
@@ -52,6 +53,15 @@ public final class PortalRings {
 
     public void delete(final int id) {
         database.find(SQLPortal.class).idEq(id).deleteAsync(null);
+    }
+
+    /** Delete all portals in some worlds of this server. */
+    public void deleteWorlds(final List<String> worldNames, final Consumer<Integer> callback) {
+        if (worldNames.isEmpty()) return;
+        database.find(SQLPortal.class)
+            .eq("server", thisServer())
+            .in("world", worldNames)
+            .deleteAsync(callback);
     }
 
     private SQLTable<SQLPortal>.Finder ring(final UUID owner, final LinkPortalColor color) {
