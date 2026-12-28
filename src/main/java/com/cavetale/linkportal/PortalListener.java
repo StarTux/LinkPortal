@@ -51,7 +51,7 @@ public final class PortalListener implements Listener {
             : null;
     }
 
-    /** Sneak and hit to break, so nobody does it by accident. */
+    /** Hit to break. */
     @EventHandler(ignoreCancelled = false, priority = EventPriority.LOW)
     private void onPrePlayerAttackEntity(final PrePlayerAttackEntityEvent event) {
         final PlacedBlock root = clickedPortal(event.getAttacked());
@@ -59,10 +59,6 @@ public final class PortalListener implements Listener {
         event.setCancelled(true);
         final Player player = event.getPlayer();
         if (player.getGameMode() == GameMode.SPECTATOR) return;
-        if (!player.isSneaking()) {
-            player.sendActionBar(text("Sneak and hit to break the portal", YELLOW));
-            return;
-        }
         portalBlock.breakPortal(player, root);
     }
 

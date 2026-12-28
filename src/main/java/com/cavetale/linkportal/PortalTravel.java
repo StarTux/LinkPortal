@@ -4,10 +4,9 @@ import com.cavetale.core.command.RemotePlayer;
 import com.cavetale.core.connect.Connect;
 import com.cavetale.core.connect.NetworkServer;
 import com.cavetale.core.event.connect.ConnectMessageEvent;
-import com.cavetale.core.worlds.Worlds;
+import com.cavetale.mytems.block.BlockPlacements;
 import com.cavetale.mytems.block.PlacedBlock;
 import com.cavetale.mytems.item.linkportal.LinkPortalColor;
-import com.cavetale.worldmarker.block.BlockMarker;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -20,6 +19,7 @@ import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.SoundCategory;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
@@ -27,6 +27,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
+import static com.cavetale.mytems.block.BlockRegistry.blockRegistry;
 import static net.kyori.adventure.text.Component.text;
 import static net.kyori.adventure.text.format.NamedTextColor.*;
 
@@ -36,17 +37,18 @@ import static net.kyori.adventure.text.format.NamedTextColor.*;
  */
 @RequiredArgsConstructor
 public final class PortalTravel implements Listener {
-    private static final Duration COOLDOWN = Duration.ofSeconds(2);
+    /** Ignore further portals until the journey ends, or this much time has passed. */
+    private static final Duration JOURNEY_TIMEOUT = Duration.ofSeconds(2);
     /** Players may drop this far below a portal. */
     private static final int MAX_DROP = 3;
     private static final Component NOWHERE = text("This portal leads nowhere yet", GRAY);
     private final LinkPortalPlugin plugin;
     private final PortalRings rings;
-    private final Map<UUID, Instant> cooldowns = new HashMap<>();
+    private final Map<UUID, Instant> journeys = new HashMap<>();
 
     @EventHandler
     private void onPlayerQuit(final PlayerQuitEvent event) {
-        cooldowns.remove(event.getPlayer().getUniqueId());
+        journeys.remove(event.getPlayer().getUniqueId());
     }
 
     // --- Departure
@@ -54,9 +56,9 @@ public final class PortalTravel implements Listener {
     /** Called when a player walks into a portal. */
     public void enter(final Player player, final PlacedBlock root) {
         final Instant now = Instant.now();
-        final Instant cooldown = cooldowns.get(player.getUniqueId());
-        if (cooldown != null && now.isBefore(cooldown)) return;
-        cooldowns.put(player.getUniqueId(), now.plus(COOLDOWN));
+        final Instant timeout = journeys.get(player.getUniqueId());
+        if (timeout != null && now.isBefore(timeout)) return;
+        journeys.put(player.getUniqueId(), now.plus(JOURNEY_TIMEOUT));
         final Block block = root.block();
         final LinkPortalColor color = PortalBlock.getColor(root);
         rings.find(block, portal -> {
@@ -79,6 +81,7 @@ public final class PortalTravel implements Listener {
         rings.findNext(origin.getOwner(), color, origin.getId(), target -> {
                 if (!player.isOnline()) return;
                 if (target == null || target.getId().equals(origin.getId())) {
+                    journeys.remove(player.getUniqueId());
                     player.sendActionBar(NOWHERE);
                     return;
                 }
@@ -117,33 +120,31 @@ public final class PortalTravel implements Listener {
     }
 
     private void receive(final PortalMessage message) {
-        Worlds.get().loadWorld(message.world(), world -> {
-                if (world == null) {
-                    plugin.getLogger().severe("World not found: " + message.describeTarget());
-                    tell(message, text("The other side does not exist. Please tell an admin!", RED));
-                    return;
-                }
-                // Chunks which were never generated cannot hold a portal.
-                world.getChunkAtAsync(message.x() >> 4, message.z() >> 4, false, chunk -> {
-                        arrive(message, world.getBlockAt(message.x(), message.y(), message.z()), chunk);
-                    });
+        final World world = Bukkit.getWorld(message.world());
+        if (world == null) {
+            skip(message, "World not loaded");
+            return;
+        }
+        // Chunks which were never generated cannot hold a portal.
+        world.getChunkAtAsync(message.x() >> 4, message.z() >> 4, false, chunk -> {
+                arrive(message, world.getBlockAt(message.x(), message.y(), message.z()), chunk);
             });
     }
 
     private void arrive(final PortalMessage message, final Block block, final Chunk chunk) {
-        if (chunk == null || !BlockMarker.hasId(block, PortalBlock.ID)) {
-            plugin.getLogger().warning("Deleting " + message.describeTarget() + ": Not in the world");
+        final PlacedBlock root = chunk != null ? plugin.getPortalBlock().rootAt(block) : null;
+        if (root == null || !root.block().equals(block)) {
+            final BlockPlacements placements = blockRegistry().getPlacements();
+            if (chunk != null && placements.findAt(block) == null && placements.isMarked(block)) {
+                skip(message, "Block not loaded");
+                return;
+            }
             rings.delete(message.portalId());
-            skip(message);
-            return;
-        }
-        final PlacedBlock root = plugin.getPortalBlock().rootAt(block);
-        if (root == null) {
-            plugin.getLogger().severe("Not loaded: " + message.describeTarget());
+            skip(message, "Not in the world, deleting it");
             return;
         }
         if (!isSafe(block)) {
-            skip(message);
+            skip(message, "Not safe");
             return;
         }
         final BlockFace face = PortalBlock.getFace(root);
@@ -169,8 +170,9 @@ public final class PortalTravel implements Listener {
             });
     }
 
-    /** Move on to the portal after a missing or unsafe one, but go around only once. */
-    private void skip(final PortalMessage message) {
+    /** Move on to the portal after an unusable one, but go around only once. */
+    private void skip(final PortalMessage message, final String reason) {
+        plugin.getLogger().warning("Skipping " + message.describeTarget() + ": " + reason);
         rings.findNext(message.owner(), message.color(), message.portalId(), next -> {
                 if (next == null || message.reachesOrigin(next.getId())) {
                     tell(message, NOWHERE);
@@ -181,11 +183,13 @@ public final class PortalTravel implements Listener {
     }
 
     private void welcome(final Player player) {
-        cooldowns.put(player.getUniqueId(), Instant.now().plus(COOLDOWN));
+        journeys.remove(player.getUniqueId());
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_PLAYER_TELEPORT, SoundCategory.PLAYERS, 0.5f, 1.2f);
     }
 
-    private static void tell(final PortalMessage message, final Component text) {
+    /** Tell the player why the journey ended early. */
+    private void tell(final PortalMessage message, final Component text) {
+        journeys.remove(message.player());
         final Player localPlayer = Bukkit.getPlayer(message.player());
         if (localPlayer != null) {
             localPlayer.sendActionBar(text);

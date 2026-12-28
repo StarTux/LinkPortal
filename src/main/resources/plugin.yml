@@ -8,5 +8,10 @@ description: Rings of colored portals across servers
 author: StarTux
 website: https://cavetale.com
 
-depend: [Core, SQL, Mytems, WorldMarker]
-softdepend: [Connect, Worlds]
+depend:
+- Core
+- Mytems
+- SQL
+
+softdepend:
+- Connect
