@@ -15,3 +15,17 @@ depend:
 
 softdepend:
 - Connect
+
+commands:
+
+  linkportaladmin:
+    aliases: [lpadm]
+    description: Admin interface
+    permission: linkportal.admin
+    usage: /linkportaladmin
+
+permissions:
+
+  linkportal.admin:
+    description: Use /linkportaladmin
+    default: op

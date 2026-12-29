@@ -3,6 +3,7 @@ package com.cavetale.linkportal;
 import com.cavetale.core.event.block.PlayerBlockAbilityQuery;
 import com.cavetale.core.event.block.PlayerBreakBlockEvent;
 import com.cavetale.core.event.block.PlayerChangeBlockEvent;
+import com.cavetale.core.playercache.PlayerCache;
 import com.cavetale.mytems.block.BlockBehavior;
 import com.cavetale.mytems.block.BlockPlacements;
 import com.cavetale.mytems.block.BlockRenderers;
@@ -13,6 +14,7 @@ import com.cavetale.mytems.item.linkportal.LinkPortalItem;
 import java.util.List;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
+import org.bukkit.FluidCollisionMode;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -24,6 +26,7 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockSupport;
 import org.bukkit.block.data.Levelled;
 import org.bukkit.entity.Display;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
@@ -32,6 +35,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.util.RayTraceResult;
 import static com.cavetale.mytems.block.BlockRegistry.blockRegistry;
 import static net.kyori.adventure.text.Component.text;
 import static net.kyori.adventure.text.format.NamedTextColor.*;
@@ -45,12 +49,15 @@ import static net.kyori.adventure.text.format.NamedTextColor.*;
  * can be restored from it.
  */
 public final class PortalBlock implements BlockBehavior.Rendered {
+    /** The owner of admin portals, which belong to the server. */
+    public static final UUID ADMIN_OWNER = new UUID(0L, 0L);
     private static final String ID = "link_portal";
     private static final NamespacedKey OWNER = NamespacedKey.fromString("linkportal:owner");
     private static final NamespacedKey COLOR = NamespacedKey.fromString("linkportal:color");
     /** The face of the wall. Portals on the floor lack it. */
     private static final NamespacedKey FACE = NamespacedKey.fromString("linkportal:face");
     private static final int LIGHT_LEVEL = 11;
+    private static final double SIGHT_DISTANCE = 8.0;
     /** Between wall and portal. Paintings use the same distance. */
     private static final double WALL_GAP = 1.0 / 32.0;
     private final PortalRings rings;
@@ -67,6 +74,28 @@ public final class PortalBlock implements BlockBehavior.Rendered {
         if (placement == null || placement.type() != blockType) return null;
         final Block root = placement.root();
         return root != null ? PlacedBlock.at(root) : null;
+    }
+
+    /** Return the bottom of the portal which this entity takes clicks for, or null. */
+    public PlacedBlock rootOf(final Entity entity) {
+        return entity instanceof Interaction
+            ? rootAt(entity.getLocation().getBlock())
+            : null;
+    }
+
+    /** Return the bottom of the portal a player looks at, or null. */
+    public PlacedBlock rootInSight(final Player player) {
+        final Location eye = player.getEyeLocation();
+        final RayTraceResult result = player.getWorld().rayTrace(
+            eye,
+            eye.getDirection(),
+            SIGHT_DISTANCE,
+            FluidCollisionMode.NEVER,
+            true,
+            0.0,
+            entity -> rootOf(entity) != null
+        );
+        return result != null ? rootOf(result.getHitEntity()) : null;
     }
 
     public static UUID getOwner(final PlacedBlock root) {
@@ -172,7 +201,21 @@ public final class PortalBlock implements BlockBehavior.Rendered {
                 return true;
             });
         refresh(root);
-        append(root);
+        move(root);
+    }
+
+    /** Give the portal another owner, which moves it to another ring. */
+    public void setOwner(final PlacedBlock root, final UUID owner) {
+        root.editTag(tag -> {
+                tag.set(OWNER, PersistentDataType.STRING, owner.toString());
+                return true;
+            });
+        move(root);
+    }
+
+    private void move(final PlacedBlock root) {
+        final UUID owner = getOwner(root);
+        if (owner != null) rings.move(root.block(), owner, getColor(root));
     }
 
     /** Save the portal at the end of its ring. */
@@ -291,7 +334,11 @@ public final class PortalBlock implements BlockBehavior.Rendered {
     }
 
     /** Describe the portal in chat. */
-    public static Component describe(final LinkPortalColor color, final String ownerName) {
-        return text(ownerName + "'s " + color.displayName + " Portal", color.textColor);
+    public static Component describe(final PlacedBlock root) {
+        final LinkPortalColor color = getColor(root);
+        final UUID owner = getOwner(root);
+        if (ADMIN_OWNER.equals(owner)) return text(color.displayName + " Admin Portal", color.textColor);
+        final String ownerName = owner != null ? PlayerCache.nameForUuid(owner) : null;
+        return text((ownerName != null ? ownerName : "Somebody") + "'s " + color.displayName + " Portal", color.textColor);
     }
 }

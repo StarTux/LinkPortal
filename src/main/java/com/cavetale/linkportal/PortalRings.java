@@ -39,12 +39,27 @@ public final class PortalRings {
 
     /**
      * Put a portal at the end of its ring. This replaces any row at the
-     * same position, be it a portal which changed its color or a
-     * leftover from before a world reset.
+     * same position, such as a leftover from before a world reset.
      */
     public void append(final Block block, final UUID owner, final LinkPortalColor color) {
         at(block).deleteAsync(null);
         database.insertAsync(new SQLPortal(thisServer(), block, owner, color), null);
+    }
+
+    /**
+     * Move a portal to the end of another ring. It keeps its creation
+     * date. This is one task, so nothing can get in between.
+     */
+    public void move(final Block block, final UUID owner, final LinkPortalColor color) {
+        final SQLPortal portal = new SQLPortal(thisServer(), block, owner, color);
+        final SQLTable<SQLPortal>.Finder finder = at(block);
+        final SQLTable<SQLPortal>.Finder deleter = at(block);
+        database.scheduleAsyncTask(() -> {
+                final SQLPortal old = finder.findUnique();
+                if (old != null) portal.setCreated(old.getCreated());
+                deleter.delete();
+                database.insert(portal);
+            });
     }
 
     public void delete(final Block block) {

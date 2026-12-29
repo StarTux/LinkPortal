@@ -27,6 +27,7 @@ public final class LinkPortalPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(new PortalListener(portalBlock, travel), this);
         getServer().getPluginManager().registerEvents(travel, this);
         getServer().getPluginManager().registerEvents(this, this);
+        new LinkPortalAdminCommand(this).enable();
     }
 
     @EventHandler

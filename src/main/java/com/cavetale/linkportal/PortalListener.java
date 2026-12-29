@@ -1,19 +1,15 @@
 package com.cavetale.linkportal;
 
 import com.cavetale.core.event.block.PlayerBlockAbilityQuery;
-import com.cavetale.core.playercache.PlayerCache;
 import com.cavetale.mytems.Mytems;
 import com.cavetale.mytems.block.PlacedBlock;
 import com.cavetale.mytems.item.linkportal.LinkPortalColor;
 import com.cavetale.mytems.item.linkportal.LinkPortalItem;
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.bukkit.GameMode;
 import org.bukkit.Sound;
 import org.bukkit.SoundCategory;
-import org.bukkit.entity.Entity;
-import org.bukkit.entity.Interaction;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -45,16 +41,10 @@ public final class PortalListener implements Listener {
         travel.enter(player, root);
     }
 
-    private PlacedBlock clickedPortal(final Entity entity) {
-        return entity instanceof Interaction
-            ? portalBlock.rootAt(entity.getLocation().getBlock())
-            : null;
-    }
-
     /** Hit to break. */
     @EventHandler(ignoreCancelled = false, priority = EventPriority.LOW)
     private void onPrePlayerAttackEntity(final PrePlayerAttackEntityEvent event) {
-        final PlacedBlock root = clickedPortal(event.getAttacked());
+        final PlacedBlock root = portalBlock.rootOf(event.getAttacked());
         if (root == null) return;
         event.setCancelled(true);
         final Player player = event.getPlayer();
@@ -65,7 +55,7 @@ public final class PortalListener implements Listener {
     /** Use a dye to change the color, or anything else to see the owner. */
     @EventHandler(ignoreCancelled = true, priority = EventPriority.LOWEST)
     private void onPlayerInteractEntity(final PlayerInteractEntityEvent event) {
-        final PlacedBlock root = clickedPortal(event.getRightClicked());
+        final PlacedBlock root = portalBlock.rootOf(event.getRightClicked());
         if (root == null) return;
         event.setCancelled(true);
         final Player player = event.getPlayer();
@@ -73,9 +63,7 @@ public final class PortalListener implements Listener {
         final ItemStack item = player.getInventory().getItemInMainHand();
         final LinkPortalColor color = dyeOf(item);
         if (color == null) {
-            final UUID owner = PortalBlock.getOwner(root);
-            final String ownerName = owner != null ? PlayerCache.nameForUuid(owner) : null;
-            player.sendActionBar(PortalBlock.describe(PortalBlock.getColor(root), ownerName != null ? ownerName : "Somebody"));
+            player.sendActionBar(PortalBlock.describe(root));
             return;
         }
         if (color == PortalBlock.getColor(root)) return;
