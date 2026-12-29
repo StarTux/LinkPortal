@@ -16,7 +16,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
-import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import static net.kyori.adventure.text.Component.text;
@@ -25,21 +24,6 @@ import static net.kyori.adventure.text.format.NamedTextColor.*;
 @RequiredArgsConstructor
 public final class PortalListener implements Listener {
     private final PortalBlock portalBlock;
-    private final PortalTravel travel;
-
-    /**
-     * Travel starts when a player enters the portal from outside.
-     * Arriving players stand inside a portal and have to leave it first.
-     */
-    @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
-    private void onPlayerMove(final PlayerMoveEvent event) {
-        if (!event.hasChangedBlock()) return;
-        final PlacedBlock root = portalBlock.rootAt(event.getTo().getBlock());
-        if (root == null || root == portalBlock.rootAt(event.getFrom().getBlock())) return;
-        final Player player = event.getPlayer();
-        if (player.getGameMode() == GameMode.SPECTATOR || player.isDead()) return;
-        travel.enter(player, root);
-    }
 
     /** Hit to break. */
     @EventHandler(ignoreCancelled = false, priority = EventPriority.LOW)

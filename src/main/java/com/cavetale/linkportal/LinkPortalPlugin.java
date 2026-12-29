@@ -1,5 +1,6 @@
 package com.cavetale.linkportal;
 
+import com.cavetale.core.connect.NetworkServer;
 import com.cavetale.core.event.world.MineResetEvent;
 import com.cavetale.mytems.Mytems;
 import com.cavetale.mytems.MytemsPlugin;
@@ -12,21 +13,25 @@ import org.bukkit.plugin.java.JavaPlugin;
 @Getter
 public final class LinkPortalPlugin extends JavaPlugin implements Listener {
     private final SQLDatabase database = new SQLDatabase(this);
-    private final PortalRings rings = new PortalRings(database);
-    private final PortalTravel travel = new PortalTravel(this, rings);
+    private PortalRings rings;
     private PortalBlock portalBlock;
 
     @Override
     public void onEnable() {
-        database.registerTable(SQLPortal.class);
-        if (!database.createAllTables()) {
-            throw new IllegalStateException("Database setup failed");
+        // Creative players may build with portals, but not travel.
+        final boolean active = !NetworkServer.CREATIVE.isThisServer();
+        rings = new PortalRings(database, active);
+        if (active) {
+            database.registerTable(SQLPortal.class);
+            if (!database.createAllTables()) {
+                throw new IllegalStateException("Database setup failed");
+            }
+            getServer().getPluginManager().registerEvents(new PortalTravel(this, rings), this);
+            getServer().getPluginManager().registerEvents(this, this);
         }
         portalBlock = new PortalBlock(this, rings);
         MytemsPlugin.registerMytem(this, new PlaceableLinkPortal(Mytems.LINK_PORTAL, this));
-        getServer().getPluginManager().registerEvents(new PortalListener(portalBlock, travel), this);
-        getServer().getPluginManager().registerEvents(travel, this);
-        getServer().getPluginManager().registerEvents(this, this);
+        getServer().getPluginManager().registerEvents(new PortalListener(portalBlock), this);
         new LinkPortalAdminCommand(this).enable();
     }
 

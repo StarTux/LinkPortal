@@ -14,10 +14,13 @@ import org.bukkit.block.Block;
  * Database access. Everything runs on the async worker of the
  * database, in the order it was requested. Callbacks run on the main
  * thread.
+ *
+ * If disabled, portals are neither saved, deleted, nor found.
  */
 @RequiredArgsConstructor
 public final class PortalRings {
     private final SQLDatabase database;
+    private final boolean enabled;
 
     private static String thisServer() {
         return NetworkServer.current().registeredName;
@@ -34,6 +37,10 @@ public final class PortalRings {
 
     /** Find the portal with this bottom block, or null. */
     public void find(final Block block, final Consumer<SQLPortal> callback) {
+        if (!enabled) {
+            callback.accept(null);
+            return;
+        }
         at(block).findUniqueAsync(callback);
     }
 
@@ -42,6 +49,7 @@ public final class PortalRings {
      * same position, such as a leftover from before a world reset.
      */
     public void append(final Block block, final UUID owner, final LinkPortalColor color) {
+        if (!enabled) return;
         at(block).deleteAsync(null);
         database.insertAsync(new SQLPortal(thisServer(), block, owner, color), null);
     }
@@ -51,6 +59,7 @@ public final class PortalRings {
      * date. This is one task, so nothing can get in between.
      */
     public void move(final Block block, final UUID owner, final LinkPortalColor color) {
+        if (!enabled) return;
         final SQLPortal portal = new SQLPortal(thisServer(), block, owner, color);
         final SQLTable<SQLPortal>.Finder finder = at(block);
         final SQLTable<SQLPortal>.Finder deleter = at(block);
@@ -63,6 +72,7 @@ public final class PortalRings {
     }
 
     public void delete(final Block block) {
+        if (!enabled) return;
         at(block).deleteAsync(null);
     }
 

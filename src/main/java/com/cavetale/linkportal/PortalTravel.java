@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.SoundCategory;
@@ -23,7 +24,9 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import static net.kyori.adventure.text.Component.text;
@@ -31,7 +34,8 @@ import static net.kyori.adventure.text.format.NamedTextColor.*;
 
 /**
  * Move players from one portal to the next. The server with the target
- * portal always has the final say, even if it is this one.
+ * portal always has the final say, even if it is this one. Portals are
+ * mere decoration on servers where this is not registered.
  */
 @RequiredArgsConstructor
 public final class PortalTravel implements Listener {
@@ -51,8 +55,21 @@ public final class PortalTravel implements Listener {
 
     // --- Departure
 
-    /** Called when a player walks into a portal. */
-    public void enter(final Player player, final PlacedBlock root) {
+    /**
+     * Travel starts when a player enters the portal from outside.
+     * Arriving players stand inside a portal and have to leave it first.
+     */
+    @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
+    private void onPlayerMove(final PlayerMoveEvent event) {
+        if (!event.hasChangedBlock()) return;
+        final PlacedBlock root = plugin.getPortalBlock().rootAt(event.getTo().getBlock());
+        if (root == null || root == plugin.getPortalBlock().rootAt(event.getFrom().getBlock())) return;
+        final Player player = event.getPlayer();
+        if (player.getGameMode() == GameMode.SPECTATOR || player.isDead()) return;
+        enter(player, root);
+    }
+
+    private void enter(final Player player, final PlacedBlock root) {
         final Instant now = Instant.now();
         final Instant timeout = journeys.get(player.getUniqueId());
         if (timeout != null && now.isBefore(timeout)) return;
