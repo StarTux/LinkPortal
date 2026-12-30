@@ -14,7 +14,6 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
-import org.bukkit.Chunk;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Sound;
@@ -140,14 +139,15 @@ public final class PortalTravel implements Listener {
             skip(message, "World not loaded");
             return;
         }
-        // Chunks which were never generated cannot hold a portal.
-        world.getChunkAtAsync(message.x() >> 4, message.z() >> 4, false, chunk -> {
-                arrive(message, world.getBlockAt(message.x(), message.y(), message.z()), chunk);
+        // Do not turn off chunk generation. Chunks saved before 26.4 count
+        // as unfinished until they are upgraded, and would not load.
+        world.getChunkAtAsync(message.x() >> 4, message.z() >> 4, true, chunk -> {
+                arrive(message, world.getBlockAt(message.x(), message.y(), message.z()));
             });
     }
 
-    private void arrive(final PortalMessage message, final Block block, final Chunk chunk) {
-        final PlacedBlock root = chunk != null ? plugin.getPortalBlock().rootAt(block) : null;
+    private void arrive(final PortalMessage message, final Block block) {
+        final PlacedBlock root = plugin.getPortalBlock().rootAt(block);
         if (root == null || !root.block().equals(block)) {
             // Mytems adopts our blocks one tick after this plugin starts.
             final PlacedBlock placement = PlacedBlock.at(block);
